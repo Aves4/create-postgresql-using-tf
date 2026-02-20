@@ -1,0 +1,107 @@
+trigger: none 
+
+pool:
+  name: ag-pool-sh
+
+variables:
+   terraformVersion: '1.6.6'
+   azureServiceConnection: 'connection-2'
+   backendResourceGroup: 'likhitha-RG'
+   backendStorageAccount: 'likhistorage'
+   backendContainer: 'a-cont'
+   backendKey: 'storage-infra.tfstate1'
+
+
+stages:
+- stage: Terraform_init
+  displayName: terraform init
+  jobs:
+    - job: init
+      steps:
+      - task: TerraformInstaller@1
+        displayName: Install Terraform
+        inputs:
+          terraformVersion: $(terraformVersion)
+      
+      - task: TerraformTaskV4@4
+        displayName: Terraform init 
+        inputs:
+          provider: 'azurerm'
+          command: 'init'
+          backendServiceArm: $(azureServiceConnection) 
+          backendAzureRmResourceGroupName: $(backendResourceGroup)
+          backendAzureRmStorageAccountName: $(backendStorageAccount)
+          backendAzureRmContainerName: $(backendContainer)
+          backendAzureRmKey: $(backendKey)
+          commandOptions: '-reconfigure'
+  
+- stage: Terraform_plan
+  displayName: Terraform Plan
+  dependsOn: Terraform_init
+  jobs:
+    - job: Plan
+      steps:
+      - task: TerraformInstaller@1
+        displayName: Install Terraform
+        inputs:
+         terraformVersion: $(terraformVersion)
+      
+      # REQUIRED: init again
+      - task: TerraformTaskV4@4
+        displayName: Terraform init 
+        inputs:
+          provider: 'azurerm'
+          command: 'init'
+          backendServiceArm: $(azureServiceConnection) 
+          backendAzureRmResourceGroupName: $(backendResourceGroup)
+          backendAzureRmStorageAccountName: $(backendStorageAccount)
+          backendAzureRmContainerName: $(backendContainer)
+          backendAzureRmKey: $(backendKey)
+          commandOptions: '-reconfigure'
+
+      - task: TerraformTaskV4@4
+        displayName: Terraform Plan
+        inputs:
+          provider: 'azurerm'
+          command: 'plan'
+          environmentServiceNameAzureRM: $(azureServiceConnection) 
+
+- stage: Terraform_Apply
+  displayName: Terraform Apply
+  dependsOn: Terraform_plan
+  jobs:
+    - deployment: Apply
+      environment: approval-for-deploy-Tf
+      strategy: 
+        runOnce:
+          deploy:
+            steps:
+            - task: TerraformInstaller@1
+              displayName: Install Terraform
+              inputs:
+                terraformVersion: $(terraformVersion)
+              
+              # REQUIRED: init again
+            - task: TerraformTaskV4@4
+              displayName: Terraform init 
+              inputs:
+                  provider: 'azurerm'
+                  command: 'init'
+                  backendServiceArm: $(azureServiceConnection) 
+                  backendAzureRmResourceGroupName: $(backendResourceGroup)
+                  backendAzureRmStorageAccountName: $(backendStorageAccount)
+                  backendAzureRmContainerName: $(backendContainer)
+                  backendAzureRmKey: $(backendKey)
+                  commandOptions: '-reconfigure'
+
+            - task: TerraformTaskV4@4
+              displayName: Terraform Apply
+              inputs:
+                provider: 'azurerm'
+                command: 'apply'
+                environmentServiceNameAzureRM: $(azureServiceConnection)
+                commandOptions: '-auto-approve'
+       
+      
+
+
